@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+  <meta charset="UTF-8" />
+  <title>Flight Control Panel</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gradient-to-br from-sky-100 to-indigo-200 min-h-screen p-6 font-sans">
+
+  <div class="flex flex-wrap justify-between items-center mb-6">
+    <button id="bypassBtn" class="px-4 py-2 rounded bg-red-600 text-white mb-2">
+      Bypass Announcements: OFF
+    </button>
+    <button id="resetBtn" class="px-4 py-2 rounded bg-gray-700 text-white mb-2">
+      Reset All to Idle
+    </button>
+    <button id="fullscreenBtn" class="px-4 py-2 rounded bg-yellow-500 text-black mb-2">
+      Fullscreen
+    </button>
+  </div>
+
+  <h1 class="text-5xl font-extrabold text-center text-indigo-900 mb-10">
+    🛫 Flight Control Panel
+  </h1>
+
+  <div class="grid grid-cols-1 md:grid-cols-4 gap-6">
+    <div><h2 class="text-xl text-center mb-2">Idle</h2><div id="Idle"></div></div>
+    <div><h2 class="text-xl text-center mb-2">Boarding</h2><div id="Boarding"></div></div>
+    <div><h2 class="text-xl text-center mb-2">Final Call</h2><div id="Final Call"></div></div>
+    <div><h2 class="text-xl text-center mb-2">Airborne</h2><div id="Airborne"></div></div>
+  </div>
+
+<script>
+const bc = new BroadcastChannel("flight_control");
+
+const gates = prompt("Enter available gates (comma separated):", "997,514")
+  ?.split(",").map(g => g.trim()).filter(g => g) || ["997","514"];
+
+const planes = [
+  { id: "p1", name: "D-228" },
+  { id: "p2", name: "DC-379" },
+  { id: "p3", name: "DHC-6 White 1" },
+  { id: "p5", name: "D-228 (P)" },
+  { id: "p6", name: "DHC-6 (B)" },
+  { id: "p7", name: "DHC-6 (G)" },
+  { id: "p8", name: "DHC-6 Red" },
+  { id: "p9", name: "DHC-6 Light Green" },
+  { id: "p10", name: "DHC-6 Light Blue" },
+  { id: "p11", name: "DHC-6 White 2" },
+  { id: "p12", name: "DHC-6 (T)" }
+];
+
+const containers = {
+  Idle: document.getElementById("Idle"),
+  Boarding: document.getElementById("Boarding"),
+  "Final Call": document.getElementById("Final Call"),
+  Airborne: document.getElementById("Airborne"),
+};
+
+planes.forEach(p => containers.Idle.appendChild(createCard(p)));
+
+function createCard(plane){
+  const card = document.createElement("div");
+  card.className="bg-white p-4 rounded shadow mb-4";
+
+  card.innerHTML = `
+    <div class="font-bold mb-2">${plane.name}</div>
+    <select class="gate border p-1 w-full mb-2">
+      <option value="">Select Gate</option>
+      ${gates.map(g=>`<option value="${g}">${g}</option>`).join("")}
+    </select>
+    <select class="location border p-1 w-full mb-2">
+      <option value="">Select Location</option>
+      <option>Stockholm</option>
+      <option>Gothenburg</option>
+      <option>London</option>
+      <option>Gibraltar</option>
+      <option>Grebbestad</option>
+    </select>
+    <button class="start bg-indigo-600 text-white px-2 py-1 rounded w-full mb-2">Start Boarding</button>
+    <button class="final bg-yellow-500 text-white px-2 py-1 rounded w-full mb-2 hidden">Final Call</button>
+    <button class="depart bg-red-600 text-white px-2 py-1 rounded w-full hidden">Depart</button>
+  `;
+
+  const gate = card.querySelector(".gate");
+  const location = card.querySelector(".location");
+  const start = card.querySelector(".start");
+  const finalBtn = card.querySelector(".final");
+  const departBtn = card.querySelector(".depart");
+
+  let status="Idle";
+
+  function update(newStatus){
+    containers[status].removeChild(card);
+    containers[newStatus].appendChild(card);
+    status=newStatus;
+
+    finalBtn.classList.toggle("hidden", newStatus!=="Boarding");
+    departBtn.classList.toggle("hidden", newStatus!=="Final Call");
+
+    bc.postMessage({
+      type:"update",
+      id:plane.id,
+      payload:{ gate:gate.value, location:location.value, status:newStatus }
+    });
+  }
+
+  start.onclick=()=>{
+    if(!gate.value||!location.value){alert("Select gate & location");return;}
+    update("Boarding");
+  };
+  finalBtn.onclick=()=>update("Final Call");
+  departBtn.onclick=()=>update("Airborne");
+
+  return card;
+}
+</script>
+</body>
+</html>
