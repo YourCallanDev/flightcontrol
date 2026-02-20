@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="UTF-8">
+<title>Departure Board</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+body{background:#000;color:#ffd700;font-family:monospace;padding:1rem}
+.flight-row{display:flex;justify-content:space-between;background:#111;padding:.5rem;margin-bottom:.2rem}
+.flight-row.idle{opacity:.4}
+.flight-row.final{animation:flash 1s infinite}
+.flight-row.air{background:rgba(0,128,255,.3)}
+@keyframes flash{0%,100%{background:rgba(255,0,0,.2)}50%{background:rgba(255,0,0,.5)}}
+.gate-bubble{display:inline-block;padding:.5rem 1rem;margin:.3rem;border-radius:.5rem;min-width:120px;text-align:center}
+.gate-final{background:#8b0000;color:#fff}
+.gate-board{background:#ffd700;color:#000}
+.gate-free{background:#222;color:#bbb}
+</style>
+</head>
+<body>
+
+<h1 class="text-2xl mb-4">DEPARTURES</h1>
+
+<div class="flex font-bold mb-2">
+  <div class="flex-1">Flight</div>
+  <div class="flex-1">Destination</div>
+  <div class="flex-1">Gate</div>
+  <div class="flex-1">Status</div>
+</div>
+
+<div id="flights"></div>
+
+<h2 class="mt-8 mb-2 text-lg">Gate Status</h2>
+<div id="gates"></div>
+
+<script>
+const bc=new BroadcastChannel("flight_control");
+
+const gatesList=prompt("Enter gates (same as control panel):","997,514")
+  ?.split(",").map(g=>g.trim()).filter(g=>g)||["997","514"];
+
+const planes=[
+"p1","p2","p3","p5","p6","p7","p8","p9","p10","p11","p12"
+];
+
+const flights={};
+const flightsDiv=document.getElementById("flights");
+const gatesDiv=document.getElementById("gates");
+
+planes.forEach(id=>{
+  flights[id]={location:"",gate:"",status:"Idle"};
+  const row=document.createElement("div");
+  row.id=id;
+  row.className="flight-row idle";
+  row.innerHTML=`<div class="flex-1">${id}</div>
+                 <div class="flex-1"></div>
+                 <div class="flex-1"></div>
+                 <div class="flex-1">Idle</div>`;
+  flightsDiv.appendChild(row);
+});
+
+function priority(s){
+  if(s==="Final Call")return 3;
+  if(s==="Boarding")return 2;
+  if(s==="Airborne")return 1;
+  return 0;
+}
+
+function updateBoard(){
+  gatesDiv.innerHTML="";
+  const map={};
+
+  for(const id in flights){
+    const f=flights[id];
+    if(f.gate){
+      if(!map[f.gate]||priority(f.status)>priority(map[f.gate].status)){
+        map[f.gate]=f;
+      }
+    }
+  }
+
+  gatesList.forEach(g=>{
+    const div=document.createElement("div");
+    if(map[g]){
+      const f=map[g];
+      div.className="gate-bubble "+
+        (f.status==="Final Call"?"gate-final":
+         f.status==="Boarding"?"gate-board":"gate-free");
+      div.innerHTML=`Gate ${g}<br>${f.status}<br>${f.location}`;
+    }else{
+      div.className="gate-bubble gate-free";
+      div.innerHTML=`Gate ${g}<br>Free`;
+    }
+    gatesDiv.appendChild(div);
+  });
+}
+
+bc.onmessage=e=>{
+  const d=e.data;
+  if(d.type==="update"){
+    flights[d.id]=d.payload;
+    const row=document.getElementById(d.id);
+    row.className="flight-row "+
+      (d.payload.status==="Idle"?"idle":
+       d.payload.status==="Final Call"?"final":
+       d.payload.status==="Airborne"?"air":"");
+    row.children[1].textContent=d.payload.location;
+    row.children[2].textContent=d.payload.gate;
+    row.children[3].textContent=d.payload.status;
+    updateBoard();
+  }
+};
+</script>
+</body>
+</html>
